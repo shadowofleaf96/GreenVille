@@ -11,20 +11,24 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import Iconify from "@/components/shared/iconify";
+import { formatPaymentInfoSummary } from "./utils";
 
 export default function PaymentTableRow({
   selected,
   ordererName,
   amount,
   paymentMethod,
+  paymentCredentials,
   currency,
   createdAt,
   paymentStatus,
   handleClick,
+  onViewDetails,
   onEdit,
   onDelete,
 }) {
   const { t } = useTranslation();
+  const paymentInfo = formatPaymentInfoSummary(paymentCredentials);
 
   const getStatusVariant = (status) => {
     switch (status.toLowerCase()) {
@@ -76,6 +80,28 @@ export default function PaymentTableRow({
         </span>
       </TableCell>
 
+      <TableCell className="py-4">
+        {paymentInfo ? (
+          <button
+            type="button"
+            onClick={onViewDetails}
+            className="text-left group/info rounded-lg px-2 py-1 -mx-2 hover:bg-primary/5 transition-colors"
+          >
+            <div className="flex items-center gap-1.5 text-sm font-bold text-gray-800 group-hover/info:text-primary">
+              <Iconify icon="solar:card-bold-duotone" width={16} />
+              <span>{paymentInfo.cardLabel}</span>
+            </div>
+            {paymentInfo.metaLabel && (
+              <div className="text-xs text-gray-400 font-medium pl-5.5">
+                {paymentInfo.metaLabel}
+              </div>
+            )}
+          </button>
+        ) : (
+          <span className="text-xs text-gray-400">—</span>
+        )}
+      </TableCell>
+
       <TableCell className="py-4 uppercase text-xs font-black text-gray-400">
         {currency}
       </TableCell>
@@ -107,10 +133,18 @@ export default function PaymentTableRow({
             </Button>
           </PopoverTrigger>
           <PopoverContent
-            className="w-40 p-2 rounded-2xl shadow-xl border-none"
+            className="w-44 p-2 rounded-2xl shadow-xl border-none"
             align="end"
           >
             <div className="flex flex-col gap-1">
+              <Button
+                variant="ghost"
+                className="w-full justify-start gap-2 rounded-xl text-sm font-bold text-gray-600 hover:text-primary hover:bg-primary/5 px-3 py-2"
+                onClick={onViewDetails}
+              >
+                <Iconify icon="eva:eye-outline" width={18} />
+                {t("Details")}
+              </Button>
               <Button
                 variant="ghost"
                 className="w-full justify-start gap-2 rounded-xl text-sm font-bold text-gray-600 hover:text-primary hover:bg-primary/5 px-3 py-2"
@@ -140,10 +174,20 @@ PaymentTableRow.propTypes = {
   ordererName: PropTypes.string,
   amount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   paymentMethod: PropTypes.string,
+  paymentCredentials: PropTypes.shape({
+    paymentIntentId: PropTypes.string,
+    cardBrand: PropTypes.string,
+    cardLast4: PropTypes.string,
+    expiryDate: PropTypes.string,
+    cardCountry: PropTypes.string,
+    funding: PropTypes.string,
+    receiptUrl: PropTypes.string,
+  }),
   currency: PropTypes.string,
   createdAt: PropTypes.string,
   paymentStatus: PropTypes.string,
   handleClick: PropTypes.func,
+  onViewDetails: PropTypes.func,
   onEdit: PropTypes.func,
   onDelete: PropTypes.func,
 };

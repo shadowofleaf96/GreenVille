@@ -14,6 +14,7 @@ import createAxiosInstance from "@/utils/axiosConfig";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import Iconify from "@/components/shared/iconify";
+import { buildStripePaymentPayload } from "./paymentPayload";
 
 import { Button } from "@/components/ui/button";
 
@@ -112,13 +113,12 @@ const CheckoutForm = () => {
       }
 
       if (paymentIntent && paymentIntent.status === "succeeded") {
-        const paymentData = {
-          order_id: orderId,
+        const paymentData = buildStripePaymentPayload({
+          orderId,
           amount: shippingInfo?.totalPrice,
-          paymentMethod: "credit_card",
-          paymentStatus: "completed",
           currency: "mad",
-        };
+          paymentIntent,
+        });
 
         await axiosInstance.post("/payments/save-payment-info", paymentData);
 

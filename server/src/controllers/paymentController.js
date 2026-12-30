@@ -6,8 +6,21 @@ import { sendPaymentConfirmationEmail } from "../utils/emailUtility.js";
 import { createDashboardNotification } from "../utils/dashboardNotificationUtility.js";
 import { Product } from "../models/Product.js";
 import { withTransaction } from "../utils/withTransaction.js";
+import {
+  extractStripePaymentInfo,
+  sanitizePaymentCredentials,
+} from "../utils/stripePaymentInfo.js";
 
-const stripe = new Stripe(process.env.STRIPE_PRIVATE_KEY);
+let cachedStripeClient = null;
+
+export const stripeService = {
+  getClient() {
+    if (!cachedStripeClient && process.env.STRIPE_PRIVATE_KEY) {
+      cachedStripeClient = new Stripe(process.env.STRIPE_PRIVATE_KEY);
+    }
+    return cachedStripeClient;
+  },
+};
 
 export const retrievePayments = async (req, res) => {
   const payments = await Payment.find()
@@ -92,9 +105,14 @@ export const removePayment = async (req, res) => {
 
 export const createStripePayment = async (req, res) => {
   const { amount, currency } = req.body;
+  const stripe = stripeService.getClient();
+
+  if (!stripe) {
+    return res.status(500).json({ error: "Stripe is not configured" });
+  }
 
   const paymentIntent = await stripe.paymentIntents.create({
-    amount: amount * 100,
+    amount: Math.round(Number(amount) * 100),
     currency: currency,
   });
 
@@ -111,6 +129,7 @@ export const savePaymentInfo = async (req, res) => {
     paymentStatus,
     currency,
     paymentCredentials,
+    paymentIntentId,
   } = req.body;
 
   const order = await Order.findById({ _id: order_id });
@@ -119,13 +138,49 @@ export const savePaymentInfo = async (req, res) => {
     return res.status(404).json({ error: "Order not found" });
   }
 
+  let resolvedCredentials;
+  if (paymentMethod === "credit_card") {
+    resolvedCredentials = sanitizePaymentCredentials(paymentCredentials) || {};
+
+    if (paymentIntentId) {
+      resolvedCredentials.paymentIntentId = String(paymentIntentId).trim();
+
+      const stripe = stripeService.getClient();
+      if (stripe) {
+        try {
+          const paymentIntent = await stripe.paymentIntents.retrieve(
+            paymentIntentId,
+            { expand: ["payment_method", "latest_charge"] },
+          );
+          const extracted = extractStripePaymentInfo(paymentIntent);
+          if (extracted) {
+            resolvedCredentials = {
+              ...resolvedCredentials,
+              ...extracted,
+            };
+          }
+        } catch (stripeError) {
+          console.error(
+            "Failed to retrieve Stripe payment intent details:",
+            stripeError,
+          );
+        }
+      }
+    }
+
+    if (Object.keys(resolvedCredentials).length === 0) {
+      resolvedCredentials = undefined;
+    }
+  }
+
   const payment = new Payment({
     order_id,
     amount,
     paymentMethod,
     paymentStatus: paymentStatus,
     currency: currency || "USD",
-    ...(paymentMethod === "credit_card" && { paymentCredentials }),
+    ...(paymentMethod === "credit_card" &&
+      resolvedCredentials && { paymentCredentials: resolvedCredentials }),
   });
 
   try {

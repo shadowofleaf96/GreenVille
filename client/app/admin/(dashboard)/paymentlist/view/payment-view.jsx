@@ -14,7 +14,12 @@ import TableEmptyRows from "@/admin/_components/table/TableEmptyRows";
 import PaymentTableToolbar from "../payment-table-toolbar";
 import EditPaymentForm from "../payment-edit";
 
-import { emptyRows, applyFilter, getComparator } from "../utils";
+import {
+  emptyRows,
+  applyFilter,
+  getComparator,
+  formatPaymentInfoSummary,
+} from "../utils";
 import {
   setData,
   setLoading,
@@ -63,6 +68,7 @@ export default function PaymentView() {
   const [totalPriceFilter, setTotalPriceFilter] = useState("");
   const [selectedDeletePaymentId, setSelectedDeletePaymentId] = useState(null);
   const [editingPayment, setEditingPayment] = useState(null);
+  const [viewingPayment, setViewingPayment] = useState(null);
   const [openModal, setOpenModal] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [paymentMethodFilter, setPaymentMethodFilter] = useState("");
@@ -285,6 +291,7 @@ export default function PaymentView() {
                     { id: "ordererName", label: t("Orderer Name") },
                     { id: "amount", label: t("Amount") },
                     { id: "paymentMethod", label: t("Payment Method") },
+                    { id: "paymentInfo", label: t("Payment Info") },
                     { id: "currency", label: t("Currency") },
                     { id: "createdAt", label: t("Payment Date") },
                     { id: "paymentStatus", label: t("Payment Status") },
@@ -294,7 +301,7 @@ export default function PaymentView() {
                 <TableBody>
                   {loading ? (
                    <TableRow>
-                     <TableCell colSpan={8} className="py-24">
+                     <TableCell colSpan={9} className="py-24">
                        <div className="flex justify-center items-center h-full">
                          <Iconify
                            icon="svg-spinners:180-ring-with-bg"
@@ -319,11 +326,13 @@ export default function PaymentView() {
                             } ${row.order?.customer?.last_name || ""}`}
                             amount={row.amount}
                             paymentMethod={row.paymentMethod}
+                            paymentCredentials={row.paymentCredentials}
                             currency={row.currency}
                             createdAt={row.createdAt}
                             paymentStatus={row.paymentStatus}
                             selected={selected.indexOf(row._id) !== -1}
                             handleClick={(event) => handleClick(event, row._id)}
+                            onViewDetails={() => setViewingPayment(row)}
                             onEdit={() => handleEditPayment(row)}
                             onDelete={(event) =>
                               openDeleteConfirmation(event, row._id)
@@ -345,7 +354,7 @@ export default function PaymentView() {
                       {notFound && (
                         <TableNoDataFilter
                           query={filterName}
-                          colSpan={8}
+                          colSpan={9}
                           resourceName="Payments"
                         />
                       )}
@@ -423,6 +432,164 @@ export default function PaymentView() {
           onClose={() => setOpenModal(false)}
         />
       )}
+
+      {/* Payment Details Dialog */}
+      <Dialog
+        open={Boolean(viewingPayment)}
+        onOpenChange={(open) => {
+          if (!open) setViewingPayment(null);
+        }}
+      >
+        <DialogContent className="max-w-md rounded-3xl p-8 shadow-2xl border-none">
+          <DialogHeader>
+            <div className="w-14 h-14 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-4">
+              <Iconify icon="solar:card-bold-duotone" width={28} />
+            </div>
+            <DialogTitle className="text-2xl font-extrabold text-gray-900">
+              {t("Payment Details")}
+            </DialogTitle>
+            <DialogDescription className="text-gray-500 text-sm">
+              {viewingPayment
+                ? `${viewingPayment.order?.customer?.first_name || ""} ${
+                    viewingPayment.order?.customer?.last_name || ""
+                  }`.trim()
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          {viewingPayment && (
+            <div className="space-y-3 py-2 text-sm">
+              <div className="flex justify-between py-2 border-b border-gray-100">
+                <span className="text-gray-500 font-medium">{t("Amount")}</span>
+                <span className="font-bold text-gray-900">
+                  {parseFloat(viewingPayment.amount || 0).toFixed(2)}{" "}
+                  {String(viewingPayment.currency || "").toUpperCase()}
+                </span>
+              </div>
+              <div className="flex justify-between py-2 border-b border-gray-100">
+                <span className="text-gray-500 font-medium">
+                  {t("Payment Method")}
+                </span>
+                <span className="font-semibold text-gray-900 capitalize">
+                  {t(viewingPayment.paymentMethod)}
+                </span>
+              </div>
+              <div className="flex justify-between py-2 border-b border-gray-100">
+                <span className="text-gray-500 font-medium">
+                  {t("Payment Status")}
+                </span>
+                <span className="font-semibold text-gray-900 capitalize">
+                  {t(viewingPayment.paymentStatus)}
+                </span>
+              </div>
+
+              {(() => {
+                const info = formatPaymentInfoSummary(
+                  viewingPayment.paymentCredentials,
+                );
+                if (!info) {
+                  return (
+                    <p className="text-xs text-gray-400 pt-2">
+                      {t("No card details recorded for this payment.")}
+                    </p>
+                  );
+                }
+                return (
+                  <>
+                    {info.cardBrand && (
+                      <div className="flex justify-between py-2 border-b border-gray-100">
+                        <span className="text-gray-500 font-medium">
+                          {t("Card Brand")}
+                        </span>
+                        <span className="font-bold text-gray-900 uppercase">
+                          {info.cardBrand}
+                        </span>
+                      </div>
+                    )}
+                    {info.cardLast4 && (
+                      <div className="flex justify-between py-2 border-b border-gray-100">
+                        <span className="text-gray-500 font-medium">
+                          {t("Card Number")}
+                        </span>
+                        <span className="font-mono font-bold text-gray-900">
+                          •••• •••• •••• {info.cardLast4}
+                        </span>
+                      </div>
+                    )}
+                    {info.expiryDate && (
+                      <div className="flex justify-between py-2 border-b border-gray-100">
+                        <span className="text-gray-500 font-medium">
+                          {t("Expiry Date")}
+                        </span>
+                        <span className="font-semibold text-gray-900">
+                          {info.expiryDate}
+                        </span>
+                      </div>
+                    )}
+                    {info.cardCountry && (
+                      <div className="flex justify-between py-2 border-b border-gray-100">
+                        <span className="text-gray-500 font-medium">
+                          {t("Card Country")}
+                        </span>
+                        <span className="font-semibold text-gray-900 uppercase">
+                          {info.cardCountry}
+                        </span>
+                      </div>
+                    )}
+                    {info.funding && (
+                      <div className="flex justify-between py-2 border-b border-gray-100">
+                        <span className="text-gray-500 font-medium">
+                          {t("Funding")}
+                        </span>
+                        <span className="font-semibold text-gray-900 capitalize">
+                          {info.funding}
+                        </span>
+                      </div>
+                    )}
+                    {info.paymentIntentId && (
+                      <div className="flex justify-between gap-4 py-2 border-b border-gray-100">
+                        <span className="text-gray-500 font-medium shrink-0">
+                          {t("Stripe Payment ID")}
+                        </span>
+                        <span className="font-mono text-xs text-gray-700 break-all text-right">
+                          {info.paymentIntentId}
+                        </span>
+                      </div>
+                    )}
+                    {info.receiptUrl &&
+                      info.receiptUrl.startsWith("https://") && (
+                        <div className="pt-2">
+                          <a
+                            href={info.receiptUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
+                          >
+                            <Iconify
+                              icon="eva:external-link-outline"
+                              width={16}
+                            />
+                            {t("View Stripe Receipt")}
+                          </a>
+                        </div>
+                      )}
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          <DialogFooter className="mt-4">
+            <Button
+              variant="outline"
+              onClick={() => setViewingPayment(null)}
+              className="w-full h-11 bg-gray-50 text-gray-700 font-bold border-none rounded-2xl hover:bg-gray-100"
+            >
+              {t("Close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Confirmation Dialog */}
       <Dialog

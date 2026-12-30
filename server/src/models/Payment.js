@@ -1,5 +1,6 @@
 import Joi from "joi";
 import mongoose from "mongoose";
+import { sanitizePaymentCredentials } from "../utils/stripePaymentInfo.js";
 
 const paymentJoiSchema = Joi.object({
   _id: Joi.any().optional().strip(),
@@ -14,11 +15,18 @@ const paymentJoiSchema = Joi.object({
   paymentCredentials: Joi.when("paymentMethod", {
     is: "credit_card",
     then: Joi.object({
-      cardNumber: Joi.string().creditCard().required(),
-      expiryDate: Joi.string().required(),
-      cvv: Joi.string().required().length(3),
-      cardCountry: Joi.string().required(),
-    }),
+      paymentIntentId: Joi.string().trim().allow("", null).optional(),
+      cardBrand: Joi.string().trim().allow("", null).optional(),
+      cardLast4: Joi.string()
+        .trim()
+        .pattern(/^\d{4}$/)
+        .allow("", null)
+        .optional(),
+      expiryDate: Joi.string().trim().allow("", null).optional(),
+      cardCountry: Joi.string().trim().allow("", null).optional(),
+      funding: Joi.string().trim().allow("", null).optional(),
+      receiptUrl: Joi.string().trim().allow("", null).optional(),
+    }).optional(),
     otherwise: Joi.forbidden(),
   }),
 }).options({ stripUnknown: true });
@@ -51,10 +59,13 @@ const paymentSchema = new mongoose.Schema(
     },
 
     paymentCredentials: {
-      cardNumber: { type: String },
+      paymentIntentId: { type: String },
+      cardBrand: { type: String },
+      cardLast4: { type: String },
       expiryDate: { type: String },
-      cvv: { type: String },
       cardCountry: { type: String },
+      funding: { type: String },
+      receiptUrl: { type: String },
     },
   },
   {
@@ -66,7 +77,19 @@ const paymentSchema = new mongoose.Schema(
 
 paymentSchema.pre("save", async function () {
   try {
-    const validatedData = await paymentJoiSchema.validateAsync(this.toObject());
+    const rawObject = this.toObject();
+    if (rawObject.paymentMethod === "credit_card") {
+      const sanitized = sanitizePaymentCredentials(
+        rawObject.paymentCredentials,
+      );
+      if (sanitized) {
+        rawObject.paymentCredentials = sanitized;
+      } else {
+        delete rawObject.paymentCredentials;
+      }
+    }
+
+    const validatedData = await paymentJoiSchema.validateAsync(rawObject);
 
     this.order_id = validatedData.order_id;
     this.amount = validatedData.amount;
@@ -74,8 +97,13 @@ paymentSchema.pre("save", async function () {
     this.paymentStatus = validatedData.paymentStatus;
     this.currency = validatedData.currency || this.currency;
 
-    if (validatedData.paymentMethod === "credit_card") {
+    if (
+      validatedData.paymentMethod === "credit_card" &&
+      validatedData.paymentCredentials
+    ) {
       this.paymentCredentials = validatedData.paymentCredentials;
+    } else {
+      this.paymentCredentials = undefined;
     }
   } catch (error) {
     console.error(error);
